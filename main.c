@@ -25,8 +25,8 @@ Vector2 two_form_solve_elbow_vec_circles(Vector2 shoulder, Vector2 end_effector,
     float n = u.x * u.x + u.y * u.y;
     float inv_n = 1.0f / n;
 
-    float a = (n + l1 * l1 - l2 * l2) * 0.5 * inv_n;
-    float h = sqrtf(l1 * l1 * inv_n - a * a);
+    float a = (n + l1 * l1 - l2 * l2) * 0.5f * inv_n;
+    float h = sqrtf(fmaxf(l1 * l1 * inv_n - a * a, 0.0f));
 
     Vector2 au = { a * u.x, a * u.y };
     Vector2 hp = { h *-u.y * elbow_direction_sign, h * u.x * elbow_direction_sign };
@@ -181,7 +181,7 @@ int main(void) {
             float n = u.x * u.x + u.y * u.y;
 
             reachability limb_reachability = REACHABLE;
-            if (n > (segment_length + segment_length) * (segment_length + segment_length))
+            if (n >= (segment_length + segment_length) * (segment_length + segment_length))
                 limb_reachability = FAR;
             else if (n < (segment_length - segment_length) * (segment_length - segment_length))
                 limb_reachability = CLOSE;

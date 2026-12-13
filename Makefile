@@ -2,6 +2,9 @@ CC ?= cc
 CFLAGS ?= -O2 -Wall -Wextra -std=c99
 
 TARGET := raylib_2d
+RELEASE_TARGET := raylib_2d_release
+RELEASE_CFLAGS := -O3 -DNDEBUG
+RELEASE_LDFLAGS := -s
 SRC := main.c
 
 RAYLIB_RELEASE := raylib-5.5_linux_amd64
@@ -19,13 +22,18 @@ ifeq ($(shell pkg-config --exists raylib 2>/dev/null && echo yes),yes)
 else ifeq ($(shell uname -s)-$(shell uname -m),Linux-x86_64)
   RAYLIB_CFLAGS := -I$(RAYLIB_DIR)/include
   RAYLIB_LIBS := $(RAYLIB_STATIC) -lm -ldl -lpthread -lX11
-  $(TARGET): $(RAYLIB_STATIC)
+  $(TARGET) $(RELEASE_TARGET): $(RAYLIB_STATIC)
 else
-  $(TARGET): raylib-required
+  $(TARGET) $(RELEASE_TARGET): raylib-required
 endif
 
 $(TARGET): $(SRC)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(RAYLIB_CFLAGS) $(LDFLAGS) -o $@ $(SRC) $(RAYLIB_LIBS) $(LDLIBS)
+
+release: $(RELEASE_TARGET)
+
+$(RELEASE_TARGET): $(SRC)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(RELEASE_CFLAGS) $(RAYLIB_CFLAGS) $(LDFLAGS) $(RELEASE_LDFLAGS) -o $@ $(SRC) $(RAYLIB_LIBS) $(LDLIBS)
 
 $(RAYLIB_STATIC): $(RAYLIB_ARCHIVE)
 	echo "$(RAYLIB_SHA256)  $<" | sha256sum -c -
@@ -45,7 +53,7 @@ run: $(TARGET)
 	./$(TARGET)
 
 clean:
-	rm -f $(TARGET)
+	rm -f $(TARGET) $(RELEASE_TARGET)
 
 .DELETE_ON_ERROR:
-.PHONY: all run clean raylib-required
+.PHONY: all release run clean raylib-required

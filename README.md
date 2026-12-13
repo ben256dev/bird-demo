@@ -34,6 +34,12 @@ If `raylib` is not being detected, verify with:
 pkg-config --modversion raylib
 ```
 
+### Release Build
+
+```bash
+make release && ./raylib_2d_release
+```
+
 ## Future Improvements
 
 Only the character's legs are implemented. The legs should step in a more natural arc, with a more fixed algorithm based on gait parameters. The legs should derive step start and end times from the duty factor. The neck could be implemented with a bezier curve. The elbow switching could be made smoother with interpolation.
