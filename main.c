@@ -79,7 +79,7 @@ int main(void) {
     float floor_height = 60.0f;
     float leg_thickness = 8.0f;
     float leg_length = 160.0f;
-    float segment_length = leg_length * 0.5f;
+    float upper_leg_proportion = 0.5f;
 
     float stride_length = 150.0f;
     float step_stance_start[2] = { 0.0f, 0.5f };
@@ -103,7 +103,14 @@ int main(void) {
 
     int feet_step_triggered[2] = { 0 };
     Vector2 feet_step_start[2] = { 0 };
+
+    int mouse_limb = 0;     // limb 0 follows the mouse instead of the gait
+    int knee_joint = 0;     // 0: ankle (joint bends backward, bird-like), 1: knee (joint bends forward)
     while (!WindowShouldClose()) {
+        if (IsKeyPressed(KEY_M)) mouse_limb = !mouse_limb;
+        if (IsKeyPressed(KEY_K)) knee_joint = !knee_joint;
+        upper_leg_proportion += (IsKeyDown(KEY_UP) - IsKeyDown(KEY_DOWN)) * 0.5f * UPDATE_DT;
+        upper_leg_proportion = fminf(fmaxf(upper_leg_proportion, 0.05f), 0.95f);
         if (IsKeyPressed(KEY_TAB)) {
             elbow_solver_index = (elbow_solver_index + 1) % elbow_solver_count;
             elbow_time_sum = 0.0;
@@ -177,26 +184,29 @@ int main(void) {
                 CLOSE,
             } reachability;
 
-            Vector2 u = { feet[i].x - player_pos.x, feet[i].y - player_pos.y };
+            Vector2 limb_target = (mouse_limb && i == 0) ? GetMousePosition() : feet[i];
+            Vector2 u = { limb_target.x - player_pos.x, limb_target.y - player_pos.y };
             float n = u.x * u.x + u.y * u.y;
 
+            float l1 = leg_length * upper_leg_proportion;
+            float l2 = leg_length * (1.0f - upper_leg_proportion);
+
             reachability limb_reachability = REACHABLE;
-            if (n >= (segment_length + segment_length) * (segment_length + segment_length))
+            if (n >= (l1 + l2) * (l1 + l2))
                 limb_reachability = FAR;
-            else if (n < (segment_length - segment_length) * (segment_length - segment_length))
+            else if (n < (l1 - l2) * (l1 - l2))
                 limb_reachability = CLOSE;
 
             float   inv_d;
             Vector2 elbow_vec;
             Vector2 foot_pos_constrained;
-            float l1 = segment_length;
-            float l2 = segment_length;
+            int elbow_direction_sign = (int)fsign(velocity) * (knee_joint ? -1 : 1);
             double elbow_start = GetTime();
             switch (limb_reachability)
             {
                 case REACHABLE:
-                    foot_pos_constrained = feet[i];
-                    elbow_vec = solve_elbow_vec(player_pos, foot_pos_constrained, l1, l2, fsign(velocity));
+                    foot_pos_constrained = limb_target;
+                    elbow_vec = solve_elbow_vec(player_pos, foot_pos_constrained, l1, l2, elbow_direction_sign);
                     break;
                 case FAR:
                     inv_d = 1.0f / sqrtf(n);
@@ -205,12 +215,7 @@ int main(void) {
                     break;
                 case CLOSE:
                     inv_d = 1.0f / sqrtf(n);
-                    if (l1 < l2)
-                    {
-                        float l = l1;
-                        l1 = l2;
-                        l2 = l;
-                    }
+                    l1 *= elbow_direction_sign;
                     elbow_vec = (Vector2){ l1 * u.x * inv_d, l1 * u.y * inv_d };
                     foot_pos_constrained = (Vector2){ player_pos.x + (l1 - l2) * u.x * inv_d, player_pos.y + (l1 - l2) * u.y * inv_d };
                     break;
@@ -224,7 +229,7 @@ int main(void) {
             Color foot_color = feet_step_triggered[i] ? YELLOW : WHITE;
             DrawLineEx(player_pos, elbow_pos, leg_thickness, WHITE);
             DrawLineEx(elbow_pos, foot_pos_constrained, leg_thickness, WHITE);
-            DrawCircleLinesV(feet[i], target_radius, foot_color);
+            DrawCircleLinesV(limb_target, target_radius, foot_color);
         }
 
         DrawCircleV(step_target, target_radius, YELLOW);
@@ -241,6 +246,9 @@ int main(void) {
         DrawFPS(10, 10);
         DrawText(TextFormat("solver: %s (TAB to toggle)", elbow_solver_names[elbow_solver_index]), 10, 35, 20, WHITE);
         DrawText(TextFormat("elbow time: %.0f ns", elbow_time_avg * 1e9), 10, 60, 20, WHITE);
+        DrawText(TextFormat("limb 0: %s (M to toggle)", mouse_limb ? "mouse" : "walk"), 10, 85, 20, WHITE);
+        DrawText(TextFormat("joint: %s (K to toggle)", knee_joint ? "knee" : "ankle"), 10, 110, 20, WHITE);
+        DrawText(TextFormat("upper leg: %.2f (UP/DOWN)", upper_leg_proportion), 10, 135, 20, WHITE);
 
         EndDrawing();
     }
