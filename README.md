@@ -26,12 +26,12 @@ $$
 make all && make run;
 ```
 
-This project uses `pkg-config` to resolve `raylib`. The `Makefile` also checks `/tmp/raylib-install/lib/pkgconfig`.
+This project uses `pkg-config` to resolve `raylib`. If it isn't found on x86-64 Linux, the `Makefile` downloads the raylib 5.5 release into `.deps/`.
 
 If `raylib` is not being detected, verify with:
 
 ```bash
-PKG_CONFIG_PATH=/tmp/raylib-install/lib/pkgconfig:$PKG_CONFIG_PATH pkg-config --modversion raylib
+pkg-config --modversion raylib
 ```
 
 ## Future Improvements
