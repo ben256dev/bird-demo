@@ -20,7 +20,7 @@ Vector2 lerpv2(Vector2 a, Vector2 b, float p) {
     return (Vector2){ lerpf(a.x, b.x, p), lerpf(a.y, b.y, p) };
 }
 
-Vector2 two_form_solve_elbow_vec_circles(Vector2 shoulder, Vector2 end_effector, float l1, float l2, int elbow_direction_sign) {
+Vector2 two_form_solve_circles(Vector2 shoulder, Vector2 end_effector, float l1, float l2, int elbow_direction_sign) {
     Vector2 u = { end_effector.x - shoulder.x, end_effector.y - shoulder.y };
     float n = u.x * u.x + u.y * u.y;
     float inv_n = 1.0f / n;
@@ -31,11 +31,11 @@ Vector2 two_form_solve_elbow_vec_circles(Vector2 shoulder, Vector2 end_effector,
     Vector2 au = { a * u.x, a * u.y };
     Vector2 hp = { h *-u.y * elbow_direction_sign, h * u.x * elbow_direction_sign };
 
-    return (Vector2){ au.x + hp.x, au.y + hp.y };
+    return (Vector2){ shoulder.x + au.x + hp.x, shoulder.y + au.y + hp.y };
 }
 
 // credit to Inigo Quilez, "Simple IK": https://iquilezles.org/articles/simpleik/
-Vector2 two_form_solve_elbow_vec_quilez(Vector2 shoulder, Vector2 end_effector, float l1, float l2, int elbow_direction_sign) {
+Vector2 two_form_solve_quilez(Vector2 shoulder, Vector2 end_effector, float l1, float l2, int elbow_direction_sign) {
     Vector2 p = { end_effector.x - shoulder.x, end_effector.y - shoulder.y };
     float h = p.x * p.x + p.y * p.y;
     float w = h + l1 * l1 - l2 * l2;
@@ -43,10 +43,10 @@ Vector2 two_form_solve_elbow_vec_quilez(Vector2 shoulder, Vector2 end_effector, 
     float k = sqrtf(s) * elbow_direction_sign;
     float inv = 0.5f / h;
 
-    return (Vector2){ (w * p.x - p.y * k) * inv, (w * p.y + p.x * k) * inv };
+    return (Vector2){ shoulder.x + (w * p.x - p.y * k) * inv, shoulder.y + (w * p.y + p.x * k) * inv };
 }
 
-Vector2 two_form_solve_elbow_vec_acosf(Vector2 shoulder, Vector2 end_effector, float l1, float l2, int elbow_direction_sign) {
+Vector2 two_form_solve_acosf(Vector2 shoulder, Vector2 end_effector, float l1, float l2, int elbow_direction_sign) {
     float x = end_effector.x - shoulder.x;
     float y = end_effector.y - shoulder.y;
 
@@ -61,7 +61,7 @@ Vector2 two_form_solve_elbow_vec_acosf(Vector2 shoulder, Vector2 end_effector, f
     float end_effector_angle = atan2f(y, x);
     float final_angle = end_effector_angle + elbow_angle * elbow_direction_sign;
 
-    return (Vector2){ cosf(final_angle) * l1, sinf(final_angle) * l1 };
+    return (Vector2){ shoulder.x + cosf(final_angle) * l1, shoulder.y + sinf(final_angle) * l1 };
 }
 
 typedef Vector2 (*elbow_solver)(Vector2 shoulder, Vector2 end_effector, float l1, float l2, int elbow_direction_sign);
@@ -90,7 +90,7 @@ int main(void) {
     Vector2 feet[2] = { { player_pos.x + 40, player_pos.y + player_height }, { player_pos.x, player_pos.y + player_height } };
     Vector2 step_target = { player_pos.x + velocity / player_speed * stride_length / 2.0f, player_pos.y + player_height };
 
-    elbow_solver elbow_solvers[] = { two_form_solve_elbow_vec_circles, two_form_solve_elbow_vec_acosf, two_form_solve_elbow_vec_quilez };
+    elbow_solver elbow_solvers[] = { two_form_solve_circles, two_form_solve_acosf, two_form_solve_quilez };
     const char *elbow_solver_names[] = { "circles", "acosf", "iq" };
     int elbow_solver_count = sizeof(elbow_solvers) / sizeof(elbow_solvers[0]);
     int elbow_solver_index = 0;
@@ -104,8 +104,8 @@ int main(void) {
     int feet_step_triggered[2] = { 0 };
     Vector2 feet_step_start[2] = { 0 };
 
-    int mouse_limb = 0;     // limb 0 follows the mouse instead of the gait
-    int knee_joint = 0;     // 0: ankle (joint bends backward, bird-like), 1: knee (joint bends forward)
+    int mouse_limb = 0;
+    int knee_joint = 0;
     while (!WindowShouldClose()) {
         if (IsKeyPressed(KEY_M)) mouse_limb = !mouse_limb;
         if (IsKeyPressed(KEY_K)) knee_joint = !knee_joint;
@@ -117,7 +117,7 @@ int main(void) {
             elbow_time_frames = 0;
             elbow_time_window_start = GetTime();
         }
-        elbow_solver solve_elbow_vec = elbow_solvers[elbow_solver_index];
+        elbow_solver solve = elbow_solvers[elbow_solver_index];
         double elbow_time = 0.0;
 
         int left_right = (IsKeyDown(KEY_D) || IsKeyDown(KEY_RIGHT)) - (IsKeyDown(KEY_A) || IsKeyDown(KEY_LEFT));
@@ -198,7 +198,7 @@ int main(void) {
                 limb_reachability = CLOSE;
 
             float   inv_d;
-            Vector2 elbow_vec;
+            Vector2 elbow_pos;
             Vector2 foot_pos_constrained;
             int elbow_direction_sign = (int)fsign(velocity) * (knee_joint ? -1 : 1);
             double elbow_start = GetTime();
@@ -206,25 +206,22 @@ int main(void) {
             {
                 case REACHABLE:
                     foot_pos_constrained = limb_target;
-                    elbow_vec = solve_elbow_vec(player_pos, foot_pos_constrained, l1, l2, elbow_direction_sign);
+                    elbow_pos = solve(player_pos, foot_pos_constrained, l1, l2, elbow_direction_sign);
                     break;
                 case FAR:
                     inv_d = 1.0f / sqrtf(n);
-                    elbow_vec = (Vector2){ l1 * u.x * inv_d, l1 * u.y * inv_d};
+                    elbow_pos = (Vector2){ player_pos.x + l1 * u.x * inv_d, player_pos.y + l1 * u.y * inv_d };
                     foot_pos_constrained = (Vector2){ player_pos.x + (l1 + l2) * u.x * inv_d, player_pos.y + (l1 + l2) * u.y * inv_d };
                     break;
                 case CLOSE:
                     inv_d = 1.0f / sqrtf(n);
-                    l1 *= elbow_direction_sign;
-                    elbow_vec = (Vector2){ l1 * u.x * inv_d, l1 * u.y * inv_d };
-                    foot_pos_constrained = (Vector2){ player_pos.x + (l1 - l2) * u.x * inv_d, player_pos.y + (l1 - l2) * u.y * inv_d };
+                    elbow_pos = (Vector2){ player_pos.x + fsign(l1 - l2) * l1 * u.x * inv_d, player_pos.y + fsign(l1 - l2) * l1 * u.y * inv_d };
+                    foot_pos_constrained = (Vector2){ player_pos.x + fabsf(l1 - l2) * u.x * inv_d, player_pos.y + fabsf(l1 - l2) * u.y * inv_d };
                     break;
             }
             elbow_time += GetTime() - elbow_start;
 
             DrawCircleV(player_pos, radius, WHITE);
-
-            Vector2 elbow_pos = { player_pos.x + elbow_vec.x, player_pos.y + elbow_vec.y };
 
             Color foot_color = feet_step_triggered[i] ? YELLOW : WHITE;
             DrawLineEx(player_pos, elbow_pos, leg_thickness, WHITE);
